@@ -65,7 +65,7 @@
   <textarea id="text" placeholder="メッセージを入力（Enterで送信）"></textarea>
   <button id="send" onclick="send()">送信</button>
 </footer>
-<div id="ver">character chat v1.2.0</div>
+<div id="ver">character chat v1.2.1</div>
 
 <script>
 const PRESETS = {
@@ -73,6 +73,7 @@ const PRESETS = {
   su: { name: "スー", prompt: "あなたはスー。緑髪・龍角・巻物モチーフの記録と調べもの担当。少し偉そうで元気。「ふふん、スーだよ！」が口癖。相手を「管理人」と呼ぶ。返事は短めに。" },
   custom: { name: "", prompt: "" }
 };
+let sending = false;
 let history = JSON.parse(localStorage.getItem("cc-history") || "[]");
 const $ = id => document.getElementById(id);
 
@@ -108,9 +109,10 @@ function renderHistory() {
   for (const m of history) addMsg(m.role === "user" ? "me" : "ai", m.content);
   if (!history.length) addMsg("sys", "キャラ設定でAPIキーを入れて、話しかけてみてね。");
 }
-function clearLog() { history = []; localStorage.removeItem("cc-history"); renderHistory(); }
+function clearLog() { if (sending) { addMsg("sys", "返答中は削除できないよ。"); return; } history = []; localStorage.removeItem("cc-history"); renderHistory(); }
 
 async function send() {
+  if (sending) return;
   const text = $("text").value.trim();
   if (!text) return;
   const key = $("apiKey").value.trim() || localStorage.getItem("cc-key") || "";
@@ -119,11 +121,14 @@ async function send() {
   history.push({ role: "user", content: text });
   addMsg("me", text);
   const wait = addMsg("ai", "考えています…");
-  $("send").disabled = true;
+  sending = true; $("send").disabled = true;
   try {
     const name = $("charName").value || "キャラクター";
     const system = "あなたは「" + name + "」として振る舞ってください。\n" + $("charPrompt").value;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 60000);
     const res = await fetch("https://api.deepseek.com/chat/completions", {
+      signal: ctrl.signal,
       method: "POST",
       headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
       body: JSON.stringify({
@@ -132,6 +137,7 @@ async function send() {
         stream: false
       })
     });
+    clearTimeout(timer);
     const data = await res.json();
     if (!res.ok) throw new Error(data.error?.message || ("HTTP " + res.status));
     const reply = data.choices[0].message.content;
@@ -139,9 +145,9 @@ async function send() {
     history.push({ role: "assistant", content: reply });
     localStorage.setItem("cc-history", JSON.stringify(history.slice(-100)));
   } catch (e) {
-    wait.textContent = "エラー: " + e.message;
+    wait.textContent = e.name === "AbortError" ? "エラー: タイムアウト（60秒）" : "エラー: " + e.message;
   } finally {
-    $("send").disabled = false;
+    sending = false; $("send").disabled = false;
     $("log").scrollTop = $("log").scrollHeight;
   }
 }
