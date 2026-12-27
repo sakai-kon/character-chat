@@ -79,7 +79,7 @@
   <textarea id="text" placeholder="メッセージを入力（Enterで送信）"></textarea>
   <button id="send" onclick="send()">送信</button>
 </footer>
-<div id="ver">character chat v1.3.0</div>
+<div id="ver">character chat v1.3.1</div>
 
 <script>
 const PRESETS = {
@@ -136,7 +136,7 @@ async function send() {
   if (sending) return;
   const text = $("text").value.trim();
   if (!text) return;
-  const key = $("apiKey").value.trim() || localStorage.getItem("cc-key") || "";
+  let key = ($("apiKey").value.trim() || localStorage.getItem("cc-key") || "").replace(/^Bearer\s+/i,"").replace(/\s+/g,"");
   if (!key) { toggleSettings(); addMsg("sys", "先にDeepSeek APIキーを入れてね。"); return; }
   $("text").value = "";
   history.push({ role: "user", content: text });
@@ -166,7 +166,7 @@ async function send() {
     history.push({ role: "assistant", content: reply });
     localStorage.setItem("cc-history", JSON.stringify(history.slice(-100)));
   } catch (e) {
-    wait._body.classList.remove("dots"); wait._body.textContent = e.name === "AbortError" ? "エラー: タイムアウト（60秒）" : "エラー: " + e.message;
+    wait._body.classList.remove("dots"); wait._body.textContent = e.name === "AbortError" ? "エラー: タイムアウト（60秒）" : (e.message === "Load failed" || e.message === "Failed to fetch" ? "エラー: 接続できませんでした。APIキーが正しいか、通信環境を確認してね。" : "エラー: " + e.message);
   } finally {
     sending = false; $("send").disabled = false;
     $("log").scrollTop = $("log").scrollHeight;
