@@ -29,6 +29,20 @@
   .row { display:flex; gap:10px; flex-wrap:wrap; }
   .row > * { flex:1; min-width:160px; }
   #ver { position:fixed; right:10px; bottom:6px; color:#666; font-family:Consolas,monospace; font-size:11px; }
+
+  .msg { border-radius:14px; animation:pop .18s ease-out; }
+  .me { border-bottom-right-radius:4px; }
+  .ai { border-bottom-left-radius:4px; }
+  @keyframes pop { from { opacity:0; transform:translateY(6px);} to { opacity:1; transform:none;} }
+  .who { font-size:11px; font-family:Consolas,monospace; letter-spacing:.12em; color:#ffd400; margin-bottom:4px; }
+  .me .who { color:#0a0a0a; opacity:.6; }
+  .dots::after { content:""; animation:dots 1.2s steps(4) infinite; }
+  @keyframes dots { 0%{content:""} 25%{content:"."} 50%{content:".."} 75%{content:"..."} }
+  button:active { transform:scale(.97); }
+  select, input, textarea { border-radius:10px; outline:none; }
+  select:focus, input:focus, textarea:focus { border-color:#ffd400; }
+  #text { max-height:140px; }
+  @media (max-width:640px){ .msg{max-width:92%;} header{gap:6px;} }
 </style>
 </head>
 <body>
@@ -65,7 +79,7 @@
   <textarea id="text" placeholder="メッセージを入力（Enterで送信）"></textarea>
   <button id="send" onclick="send()">送信</button>
 </footer>
-<div id="ver">character chat v1.2.1</div>
+<div id="ver">character chat v1.3.0</div>
 
 <script>
 const PRESETS = {
@@ -100,7 +114,14 @@ function saveSettings() {
 }
 function addMsg(cls, text) {
   const d = document.createElement("div");
-  d.className = "msg " + cls; d.textContent = text;
+  d.className = "msg " + cls;
+  if (cls === "ai" || cls === "me") {
+    const w = document.createElement("div"); w.className = "who";
+    w.textContent = cls === "me" ? "YOU" : ($("charName").value || "AI");
+    d.appendChild(w);
+    const b = document.createElement("div"); b.textContent = text; d.appendChild(b);
+    d._body = b;
+  } else d.textContent = text;
   $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight;
   return d;
 }
@@ -120,7 +141,7 @@ async function send() {
   $("text").value = "";
   history.push({ role: "user", content: text });
   addMsg("me", text);
-  const wait = addMsg("ai", "考えています…");
+  const wait = addMsg("ai", "考えています"); wait._body.classList.add("dots");
   sending = true; $("send").disabled = true;
   try {
     const name = $("charName").value || "キャラクター";
@@ -141,11 +162,11 @@ async function send() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error?.message || ("HTTP " + res.status));
     const reply = data.choices[0].message.content;
-    wait.textContent = reply;
+    wait._body.classList.remove('dots'); wait._body.textContent = reply;
     history.push({ role: "assistant", content: reply });
     localStorage.setItem("cc-history", JSON.stringify(history.slice(-100)));
   } catch (e) {
-    wait.textContent = e.name === "AbortError" ? "エラー: タイムアウト（60秒）" : "エラー: " + e.message;
+    wait._body.classList.remove("dots"); wait._body.textContent = e.name === "AbortError" ? "エラー: タイムアウト（60秒）" : "エラー: " + e.message;
   } finally {
     sending = false; $("send").disabled = false;
     $("log").scrollTop = $("log").scrollHeight;
@@ -161,6 +182,7 @@ function peakBadge(){
   $("peak").style.color = peak ? "#ff7043" : "#69f0ae";
 }
 peakBadge(); setInterval(peakBadge,60000);
+$("text").addEventListener("input", () => { const t=$("text"); t.style.height="48px"; t.style.height=Math.min(t.scrollHeight,140)+"px"; });
 loadSettings(); renderHistory();
 </script>
 </body>
